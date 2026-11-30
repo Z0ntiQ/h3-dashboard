@@ -139,13 +139,6 @@
                 <span>Rough Mode</span>
                 <button type="button" id="btn-rough-help" class="help-btn" aria-label="Справка о режиме">?</button>
             </label>
-            <div id="rough-help" class="field-hint" hidden>
-                <p><b>Что делает:</b> пропускает пересчёт K/V в attention на каждом шаге диффузии.</p>
-                <p><b>Что даёт:</b> генерация примерно на 10% быстрее.</p>
-                <p><b>Цена:</b> движение и звук могут отклониться от промпта.</p>
-                <p><b>Совет:</b> включай для драфтов, выключай для финального рендера.</p>
-                <p class="hint-note">У генератора есть режимы 2–3 (сильнее экономия). Панель использует 0–1.</p>
-            </div>
         </div>
 
         <h3>Бюджеты</h3>
@@ -183,6 +176,22 @@
     </aside>
 
 </div>
+
+<div id="modal-rough-help" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-rough-title">
+        <div class="modal-head">
+            <span id="modal-rough-title">Rough Mode — как работает</span>
+            <button type="button" id="modal-rough-x" class="insp-x" aria-label="Закрыть">✕</button>
+        </div>
+        <p><b>Что делает:</b> пропускает пересчёт K/V в attention на каждом шаге диффузии.</p>
+        <p><b>Что даёт:</b> генерация примерно на 10% быстрее.</p>
+        <p><b>Цена:</b> движение и звук могут отклониться от промпта.</p>
+        <p><b>Совет:</b> включай для драфтов, выключай для финального рендера.</p>
+        <p class="hint-note">У генератора есть режимы 2–3 — экономия сильнее, отклонения заметнее.
+           Панель использует режимы 0–1.</p>
+    </div>
+</div>
+
 <script src="app.js"></script>
 </body>
 </html>

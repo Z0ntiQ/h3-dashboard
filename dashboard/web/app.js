@@ -537,7 +537,19 @@ els.paramRough.addEventListener('change', () => doCmd('settings.set', { key: 'ro
 
 els.btnRoughHelp.addEventListener('click', (e) => {
     e.preventDefault();
-    document.getElementById('rough-help').hidden = !document.getElementById('rough-help').hidden;
+    document.getElementById('modal-rough-help').hidden = false;
+});
+
+function closeRoughHelp() {
+    document.getElementById('modal-rough-help').hidden = true;
+}
+
+document.getElementById('modal-rough-x').addEventListener('click', closeRoughHelp);
+document.getElementById('modal-rough-help').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-rough-help') closeRoughHelp();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('modal-rough-help').hidden) closeRoughHelp();
 });
 
 els.paramVram.addEventListener('input', () => {
