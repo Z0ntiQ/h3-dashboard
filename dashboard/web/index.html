@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H3</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+
+    <!-- ── рейл режимов (иконки) ─────────────────────────── -->
+    <nav class="rail" role="tablist" aria-label="Режим">
+        <button class="mode-tab" role="tab" data-mode="t2va" title="Текст → видео+звук" aria-label="Текст → видео">
+            <svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h8"/><path d="M11 11l3 2-3 2z"/></svg>
+        </button>
+        <button class="mode-tab" role="tab" data-mode="fl2va" title="Первый+последний кадр → видео" aria-label="Кадры → видео">
+            <svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 11l4-3 3 2 3-3 2 2"/></svg>
+        </button>
+        <button class="mode-tab" role="tab" data-mode="ref2va" title="Референсы → видео" aria-label="Референсы → видео">
+            <svg viewBox="0 0 16 16"><rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1"/></svg>
+        </button>
+        <button class="mode-tab" role="tab" data-mode="refine" title="Улучшение видео" aria-label="Улучшение видео">
+            <svg viewBox="0 0 16 16"><path d="M8 1.5l1.8 4 4.2.4-3.2 2.8.9 4.1L8 10.6l-3.7 2.2.9-4.1L2 5.9l4.2-.4z"/></svg>
+        </button>
+        <div class="rail-sep"></div>
+        <button id="btn-rescan" class="rail-btn" title="Пересканировать сервис" aria-label="Пересканировать">
+            <svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 1.5V5H10"/></svg>
+        </button>
+        <span id="service-status" class="rail-dot" title="Статус сервиса"></span>
+        <span id="mock-badge" class="badge mock hidden">MOCK</span>
+    </nav>
+
+    <!-- ── центр: работа ─────────────────────────────────── -->
+    <main class="work">
+        <div class="topline">
+            <h1 class="brand">H3</h1>
+            <button class="burger" onclick="document.body.classList.toggle('cfg')">
+                <svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12"/></svg>Настройки
+            </button>
+        </div>
+
+        <!-- вход по режиму -->
+        <section class="card">
+            <div id="input-slots" class="input-slots"></div>
+            <div class="prompt-fields">
+                <div class="field">
+                    <label for="prompt-description">Описание сцены</label>
+                    <textarea id="prompt-description" data-field="description" placeholder="Кот печатает на машинке под дождём, крупный план"></textarea>
+                </div>
+                <div class="field">
+                    <label for="prompt-soundscape">Звуки</label>
+                    <textarea id="prompt-soundscape" data-field="soundscape" class="short" placeholder="стук клавиш, гром"></textarea>
+                </div>
+                <div class="field">
+                    <label for="prompt-music">Музыка</label>
+                    <textarea id="prompt-music" data-field="music" class="short" placeholder="джаз, медленно"></textarea>
+                </div>
+            </div>
+            <div class="template-row">
+                <select id="template-select" class="select">
+                    <option value="">— Шаблон —</option>
+                </select>
+                <button id="btn-template-load" class="btn btn-secondary">Загрузить</button>
+            </div>
+        </section>
+
+        <!-- запуск -->
+        <div class="runbar">
+            <div id="validation-errors" class="validation-errors hidden"></div>
+            <button id="btn-generate" class="btn btn-primary btn-large">Запустить</button>
+        </div>
+
+        <!-- очередь -->
+        <section class="section">
+            <div class="section-head">
+                <h2>Очередь</h2>
+                <button id="btn-clear-done" class="btn btn-secondary btn-sm">Очистить завершённые</button>
+            </div>
+            <div id="queue-cards" class="queue-cards"></div>
+        </section>
+
+        <!-- галерея -->
+        <section class="section">
+            <div class="section-head"><h2>Галерея</h2></div>
+            <div id="gallery-grid" class="gallery-grid"></div>
+        </section>
+    </main>
+
+    <!-- ── инспектор настроек ────────────────────────────── -->
+    <aside class="insp" id="insp">
+        <button class="insp-x" onclick="document.body.classList.remove('cfg')">✕</button>
+
+        <h3>Видеокарта</h3>
+        <div id="gpu-cards" class="gpu-cards"></div>
+
+        <h3>Пресет</h3>
+        <div class="preset-row">
+            <select id="preset-select" class="select">
+                <option value="">— Выбрать пресет —</option>
+            </select>
+            <button id="btn-preset-apply" class="btn btn-primary">Применить</button>
+        </div>
+
+        <h3>Canvas</h3>
+        <div class="canvas-presets">
+            <button type="button" class="btn btn-preset" data-canvas="384,256">384×256</button>
+            <button type="button" class="btn btn-preset" data-canvas="768,512">768×512</button>
+            <button type="button" class="btn btn-preset" data-canvas="1280,736">1280×736</button>
+        </div>
+        <div class="canvas-manual">
+            <div class="field">
+                <label for="canvas-w">Ширина</label>
+                <input type="number" id="canvas-w" min="144" max="1920" step="32" placeholder="W">
+            </div>
+            <div class="field">
+                <label for="canvas-h">Высота</label>
+                <input type="number" id="canvas-h" min="144" max="1088" step="32" placeholder="H">
+            </div>
+            <button id="btn-canvas-set" class="btn btn-secondary">Применить</button>
+        </div>
+
+        <h3>Кадры и seed</h3>
+        <div class="param-grid">
+            <div class="field">
+                <label for="param-frames">Кадры</label>
+                <input type="number" id="param-frames" min="16" max="256" step="1">
+            </div>
+            <div class="field">
+                <label for="param-steps">Шаги</label>
+                <input type="number" id="param-steps" min="1" max="100" step="1">
+            </div>
+            <div class="field">
+                <label for="param-seed">Seed</label>
+                <input type="number" id="param-seed" min="0" max="2147483647" step="1">
+            </div>
+            <label class="checkbox-label">
+                <input type="checkbox" id="param-rough">
+                <span>Rough Mode</span>
+            </label>
+        </div>
+
+        <h3>Бюджеты</h3>
+        <div class="field budget-group">
+            <label>VRAM (MB) <span id="vram-max-label"></span></label>
+            <input type="range" id="param-vram" min="0" max="32768" step="256">
+            <output id="vram-value"></output>
+        </div>
+        <div class="field budget-group">
+            <label>RAM (MB) <span id="ram-max-label"></span></label>
+            <input type="range" id="param-ram" min="512" max="65536" step="256">
+            <output id="ram-value"></output>
+        </div>
+
+        <h3>LoRA</h3>
+        <div class="lora-row">
+            <input type="text" id="lora-file" placeholder="Файл или пресет" list="lora-files">
+            <datalist id="lora-files"></datalist>
+            <input type="number" id="lora-strength" min="0" max="2" step="0.05" placeholder="0.8">
+            <select id="lora-preset" class="select">
+                <option value="">— Preset —</option>
+            </select>
+        </div>
+
+        <h3>Refine</h3>
+        <div class="field">
+            <label for="param-refine-strength">Сила</label>
+            <input type="number" id="param-refine-strength" min="0" max="1" step="0.01">
+        </div>
+
+        <h3>Имя файла</h3>
+        <div class="field">
+            <input type="text" id="param-out-name" placeholder="без расширения">
+        </div>
+    </aside>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

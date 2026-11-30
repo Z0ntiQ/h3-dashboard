@@ -1,0 +1,622 @@
+const API_STATE = '/api/state';
+const API_CMD = '/api/cmd';
+const API_UPLOAD = '/api/upload';
+
+const CMD_WHITELIST = [
+    'settings.set',
+    'prompt.set',
+    'template.load',
+    'preset.apply',
+    'input.attach',
+    'input.clear',
+    'job.start',
+    'job.cancel',
+    'job.clear_done',
+    'gallery.delete',
+    'service.rescan'
+];
+
+let state = null;
+let pollTimer = null;
+let pendingTextareaValues = new Map();
+
+const els = {
+    serviceStatus: document.getElementById('service-status'),
+    mockBadge: document.getElementById('mock-badge'),
+    btnRescan: document.getElementById('btn-rescan'),
+    gpuCards: document.getElementById('gpu-cards'),
+    modeTabs: document.querySelectorAll('.mode-tab'),
+    inputSlots: document.getElementById('input-slots'),
+    promptDescription: document.getElementById('prompt-description'),
+    promptSoundscape: document.getElementById('prompt-soundscape'),
+    promptMusic: document.getElementById('prompt-music'),
+    templateSelect: document.getElementById('template-select'),
+    btnTemplateLoad: document.getElementById('btn-template-load'),
+    canvasW: document.getElementById('canvas-w'),
+    canvasH: document.getElementById('canvas-h'),
+    btnCanvasSet: document.getElementById('btn-canvas-set'),
+    canvasPresets: document.querySelectorAll('.btn-preset'),
+    paramFrames: document.getElementById('param-frames'),
+    paramSteps: document.getElementById('param-steps'),
+    paramSeed: document.getElementById('param-seed'),
+    paramRough: document.getElementById('param-rough'),
+    paramVram: document.getElementById('param-vram'),
+    vramValue: document.getElementById('vram-value'),
+    vramMaxLabel: document.getElementById('vram-max-label'),
+    paramRam: document.getElementById('param-ram'),
+    ramValue: document.getElementById('ram-value'),
+    ramMaxLabel: document.getElementById('ram-max-label'),
+    loraFile: document.getElementById('lora-file'),
+    loraStrength: document.getElementById('lora-strength'),
+    loraPreset: document.getElementById('lora-preset'),
+    loraFilesDatalist: document.getElementById('lora-files'),
+    paramRefineStrength: document.getElementById('param-refine-strength'),
+    paramOutName: document.getElementById('param-out-name'),
+    presetSelect: document.getElementById('preset-select'),
+    btnPresetApply: document.getElementById('btn-preset-apply'),
+    validationErrors: document.getElementById('validation-errors'),
+    btnGenerate: document.getElementById('btn-generate'),
+    btnClearDone: document.getElementById('btn-clear-done'),
+    queueCards: document.getElementById('queue-cards'),
+    galleryGrid: document.getElementById('gallery-grid')
+};
+
+function sendCmd(cmd, arg) {
+    if (!CMD_WHITELIST.includes(cmd)) {
+        console.error('Command not in whitelist:', cmd);
+        return Promise.reject(new Error('unknown_cmd'));
+    }
+    return fetch(API_CMD, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd, arg })
+    }).then(r => {
+        if (!r.ok) return r.json().then(e => Promise.reject(e));
+        return r.json();
+    });
+}
+
+function fetchState() {
+    return fetch(API_STATE).then(r => r.json());
+}
+
+let lastSections = {};
+
+function sectionJson(v) {
+    return JSON.stringify(v ?? null);
+}
+
+function applyState(newState, instant = false) {
+    // Рисуем только изменившиеся секции: полный перерисов каждый тик
+    // сбрасывал бы видео в галерее и ввод пользователя.
+    const sections = {
+        header: JSON.stringify({ ok: newState.ok, mock: newState.mock }),
+        gpus: sectionJson(newState.gpus),
+        settings: sectionJson(newState.settings),
+        inputs: sectionJson(newState.inputs),
+        validation: sectionJson(newState.validation),
+        templates: sectionJson(newState.templates),
+        presets: sectionJson(newState.presets),
+        queue: sectionJson(newState.queue),
+        gallery: sectionJson(newState.gallery),
+    };
+    const first = !Object.keys(lastSections).length;
+    const prev = lastSections;
+    state = newState;
+    lastSections = sections;
+    if (first || instant) {
+        renderAll();
+        return;
+    }
+    if (prev.header !== sections.header) renderHeader();
+    if (prev.gpus !== sections.gpus || prev.settings !== sections.settings) renderGPU();
+    const formChanged = prev.settings !== sections.settings ||
+        prev.inputs !== sections.inputs ||
+        prev.templates !== sections.templates ||
+        prev.presets !== sections.presets;
+    if (formChanged) {
+        renderModes();
+        renderPrompt();
+        renderParams();
+    }
+    if (formChanged || prev.validation !== sections.validation) renderLaunch();
+    if (prev.queue !== sections.queue) renderQueue();
+    if (prev.gallery !== sections.gallery) renderGallery();
+}
+
+function showToast(text) {
+    let t = document.getElementById('toast');
+    if (!t) {
+        t = document.createElement('div');
+        t.id = 'toast';
+        t.className = 'toast';
+        document.body.appendChild(t);
+    }
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(t.__timer);
+    t.__timer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+async function resyncFields() {
+    try {
+        const s = await fetchState();
+        applyState(s, true);
+    } catch (err) {
+        console.error('Resync failed:', err);
+    }
+}
+
+async function doCmd(cmd, arg) {
+    try {
+        const res = await sendCmd(cmd, arg);
+        if (res.ok && res.state) {
+            applyState(res.state, true);
+        } else {
+            if (res && res.error) showToast(res.error);
+            if (res && res.state) applyState(res.state, true);
+            else await resyncFields();
+        }
+    } catch (err) {
+        console.error('Command failed:', cmd, err);
+        if (err && err.error) showToast(err.error);
+        await resyncFields();
+    }
+}
+
+async function refreshState() {
+    try {
+        const s = await fetchState();
+        applyState(s);
+    } catch (err) {
+        console.error('State fetch failed:', err);
+        updateServiceStatus('error', 'Disconnected');
+    }
+}
+
+function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(refreshState, 1000);
+}
+
+function stopPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+}
+
+function updateServiceStatus(status, text) {
+    els.serviceStatus.textContent = text;
+    els.serviceStatus.className = 'status-badge ' + status;
+}
+
+function renderAll() {
+    if (!state) return;
+    renderHeader();
+    renderGPU();
+    renderModes();
+    renderPrompt();
+    renderParams();
+    renderLaunch();
+    renderQueue();
+    renderGallery();
+}
+
+function renderHeader() {
+    updateServiceStatus(state.ok ? 'ok' : 'error', state.ok ? 'Connected' : 'Error');
+    els.mockBadge.classList.toggle('hidden', !state.mock);
+}
+
+function renderGPU() {
+    const gpus = state.gpus || [];
+    const selectedGpu = state.settings?.gpu ?? 0;
+    els.gpuCards.innerHTML = gpus.map((gpu, idx) => {
+        const free = gpu.free_mb ?? (gpu.total_mb - gpu.used_mb);
+        const total = gpu.total_mb;
+        const usedPct = total ? (gpu.used_mb / total) * 100 : 0;
+        const isSelected = idx === selectedGpu;
+        let memClass = '';
+        if (usedPct > 90) memClass = 'danger';
+        else if (usedPct > 75) memClass = 'warning';
+        const temp = gpu.temp_c;
+        let tempHtml = '\u2014';
+        if (typeof temp === 'number') {
+            let tempClass = 'temp-ok';
+            if (temp >= 85) tempClass = 'temp-hot';
+            else if (temp >= 70) tempClass = 'temp-warm';
+            tempHtml = `<span class="gpu-temp ${tempClass}" title="Температура GPU">${temp}\u00b0C</span>`;
+        }
+        return `
+            <div class="gpu-card${isSelected ? ' selected' : ''}" data-gpu-index="${idx}">
+                <div class="gpu-card-header">
+                    <span class="gpu-card-name">${escapeHtml(gpu.name)}</span>
+                    <span class="gpu-card-index">GPU ${gpu.index} ${tempHtml}</span>
+                </div>
+                <div class="gpu-card-mem">
+                    <div class="gpu-mem-bar">
+                        <div class="gpu-mem-fill ${memClass}" style="width: ${usedPct}%"></div>
+                    </div>
+                    <span class="gpu-mem-text">${free} / ${total} MB free</span>
+                </div>
+                <div class="gpu-card-procs">
+                    <strong>Busy:</strong> ${(gpu.busy_procs || []).join(', ') || '\u2014'}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    els.gpuCards.querySelectorAll('.gpu-card').forEach(card => {
+        card.addEventListener('click', () => {
+            const idx = parseInt(card.dataset.gpuIndex, 10);
+            doCmd('settings.set', { key: 'gpu', value: idx });
+        });
+    });
+}
+
+function renderModes() {
+    const mode = state.settings?.mode || 't2va';
+    els.modeTabs.forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.mode === mode);
+    });
+
+    const inputs = state.inputs || {};
+    const slots = getSlotsForMode(mode);
+    els.inputSlots.innerHTML = slots.map(slot => {
+        const filename = inputs[slot] || null;
+        const display = filename ? escapeHtml(filename) : '';
+        return `
+            <div class="input-slot" data-slot="${slot}">
+                <label>${slot.charAt(0).toUpperCase() + slot.slice(1)}</label>
+                <div class="input-slot-row">
+                    <input type="text" value="${display}" readonly placeholder="No file attached">
+                    <input type="file" class="file-input" accept="video/*,image/*" style="display:none">
+                    <button class="btn btn-secondary btn-sm" data-action="browse">Browse</button>
+                    <button class="btn btn-secondary btn-sm" data-action="clear">Clear</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    els.inputSlots.querySelectorAll('[data-action="browse"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const slot = e.target.closest('.input-slot').dataset.slot;
+            const fileInput = e.target.closest('.input-slot-row').querySelector('.file-input');
+            fileInput.click();
+        });
+    });
+
+    els.inputSlots.querySelectorAll('.file-input').forEach(input => {
+        input.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const slot = e.target.closest('.input-slot').dataset.slot;
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                const res = await fetch(API_UPLOAD, { method: 'POST', body: formData });
+                const data = await res.json();
+                if (data.ok && data.filename) {
+                    doCmd('input.attach', { slot, filename: data.filename });
+                } else {
+                    alert('Upload failed: ' + (data.error || 'Unknown error'));
+                }
+            } catch (err) {
+                console.error('Upload failed:', err);
+                alert('Upload failed');
+            }
+            e.target.value = '';
+        });
+    });
+
+    els.inputSlots.querySelectorAll('[data-action="clear"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const slot = e.target.closest('.input-slot').dataset.slot;
+            doCmd('input.clear', { slot });
+        });
+    });
+}
+
+function getSlotsForMode(mode) {
+    switch (mode) {
+        case 'fl2va': return ['first', 'last'];
+        case 'ref2va': return ['ref_image', 'ref_video', 'ref_audio'];
+        case 'refine': return ['refine_video'];
+        default: return [];
+    }
+}
+
+function renderPrompt() {
+    const prompt = state.settings?.prompt || { description: '', soundscape: '', music: '' };
+    const templates = state.templates || [];
+
+    els.promptDescription.value = (pendingTextareaValues.get('description') ?? prompt.description) || '';
+    els.promptSoundscape.value = (pendingTextareaValues.get('soundscape') ?? prompt.soundscape) || '';
+    els.promptMusic.value = (pendingTextareaValues.get('music') ?? prompt.music) || '';
+
+    els.templateSelect.innerHTML = '<option value="">\u2014 \u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0448\u0430\u0431\u043b\u043e\u043d \u2014</option>' +
+        templates.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label_ru || t.id)}</option>`).join('');
+}
+
+function renderParams() {
+    const s = state.settings || {};
+    const gpus = state.gpus || [];
+    const selectedGpu = gpus[s.gpu] || gpus[0];
+    const freeMb = selectedGpu ? (selectedGpu.free_mb ?? (selectedGpu.total_mb - selectedGpu.used_mb)) : 8192;
+
+    els.paramFrames.value = s.frames ?? 56;
+    els.paramSteps.value = s.steps ?? 50;
+    els.paramSeed.value = s.seed ?? 42;
+    els.paramRough.checked = !!s.rough_mode;
+
+    const canvas = s.canvas || [384, 256];
+    els.canvasW.value = canvas[0];
+    els.canvasH.value = canvas[1];
+    els.canvasPresets.forEach(btn => {
+        const [w, h] = btn.dataset.canvas.split(',').map(Number);
+        btn.classList.toggle('active', canvas[0] === w && canvas[1] === h);
+    });
+
+    els.paramVram.max = freeMb;
+    els.paramVram.value = Math.min(s.vram_budget_mb ?? Math.min(6144, freeMb), freeMb);
+    els.vramValue.textContent = s.vram_budget_mb ? `${s.vram_budget_mb} MB` : 'авто';
+    els.vramMaxLabel.textContent = `(max ${freeMb} MB)`;
+
+    els.paramRam.max = 65536;
+    els.paramRam.value = s.ram_budget_mb ?? 2048;
+    els.ramValue.textContent = `${els.paramRam.value} MB`;
+    els.ramMaxLabel.textContent = `(max 65536 MB)`;
+
+    els.loraFile.value = pendingTextareaValues.get('lora_file') ?? (s.lora?.file || '');
+    els.loraStrength.value = s.lora?.strength ?? 0.8;
+    els.loraPreset.value = pendingTextareaValues.get('lora_preset') ?? (s.lora?.preset || '');
+
+    const presets = state.presets || [];
+    els.loraFilesDatalist.innerHTML = presets.map(p => `<option value="${escapeHtml(p.id)}">`).join('');
+    els.loraPreset.innerHTML = '<option value="">\u2014 Preset \u2014</option>' +
+        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label_ru || p.id)}</option>`).join('');
+
+    els.paramRefineStrength.value = s.refine_strength ?? 0.45;
+    els.paramOutName.value = pendingTextareaValues.get('out_name') ?? (s.out_name || '');
+
+    els.presetSelect.innerHTML = '<option value="">\u2014 \u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043f\u0440\u0435\u0441\u0435\u0442 \u2014</option>' +
+        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label_ru || p.id)}</option>`).join('');
+}
+
+function renderLaunch() {
+    const validation = state.validation || { ok: true, errors: [] };
+    if (validation.ok && validation.errors.length === 0) {
+        els.validationErrors.classList.add('hidden');
+        els.validationErrors.innerHTML = '';
+    } else {
+        els.validationErrors.classList.remove('hidden');
+        els.validationErrors.innerHTML = '<ul>' + validation.errors.map(e => `<li>${escapeHtml(e)}</li>`).join('') + '</ul>';
+    }
+    els.btnGenerate.disabled = !validation.ok;
+}
+
+function renderQueue() {
+    const queue = state.queue || [];
+    if (queue.length === 0) {
+        els.queueCards.innerHTML = '<p style="color:var(--fg-muted);text-align:center;padding:20px">Queue is empty</p>';
+        return;
+    }
+    els.queueCards.innerHTML = queue.map(job => renderJobCard(job)).join('');
+
+    els.queueCards.querySelectorAll('[data-job-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => doCmd('job.cancel', { id: btn.dataset.jobCancel }));
+    });
+}
+
+function renderJobCard(job) {
+    const stageLabels = {
+        loading: 'Loading',
+        dit: 'DiT',
+        vae: 'VAE',
+        finishing: 'Finishing',
+        done: 'Done',
+        cancelled: 'Cancelled',
+        failed: 'Failed'
+    };
+    const stage = job.stage || 'queued';
+    const progress = (job.step && job.total) ? (job.step / job.total) * 100 : 0;
+    const ditText = (job.step && job.total) ? `DiT ${job.step}/${job.total}` : '';
+
+    return `
+        <div class="queue-card">
+            <div class="queue-card-header">
+                <span class="queue-card-id">${escapeHtml(job.id)}</span>
+                <span class="queue-card-status status-${job.status}">${escapeHtml(job.status)}</span>
+            </div>
+            <div class="queue-card-info">
+                <span><strong>Mode:</strong> ${escapeHtml(job.mode)}</span>
+                <span><strong>Stage:</strong> ${stageLabels[stage] || stage} ${ditText}</span>
+                <span><strong>Elapsed:</strong> ${formatTime(job.elapsed_s)}</span>
+                <span><strong>ETA:</strong> ${formatTime(job.eta_s)}</span>
+            </div>
+            ${job.status === 'running' && job.stage === 'dit' && progress > 0 ? `
+                <div class="queue-card-progress">
+                    <div class="progress-bar"><div class="progress-fill" style="width:${progress}%"></div></div>
+                    <div class="progress-text">${progress.toFixed(1)}%</div>
+                </div>
+            ` : ''}
+            <div class="queue-card-actions">
+                ${job.status === 'running' || job.status === 'queued' ? `
+                    <button class="btn btn-danger btn-sm" data-job-cancel="${escapeHtml(job.id)}">Cancel</button>
+                ` : ''}
+            </div>
+            ${job.error ? `<div class="queue-card-error">${escapeHtml(job.error)}</div>` : ''}
+            ${job.advice ? `<div class="queue-card-advice">Рекомендация: ${escapeHtml(job.advice)}</div>` : ''}
+        </div>
+    `;
+}
+
+function renderGallery() {
+    const gallery = state.gallery || [];
+    if (gallery.length === 0) {
+        els.galleryGrid.innerHTML = '<p style="color:var(--fg-muted);text-align:center;padding:20px;grid-column:1/-1">Gallery is empty</p>';
+        return;
+    }
+    els.galleryGrid.innerHTML = gallery.map(item => `
+        <div class="gallery-item">
+            <div class="gallery-media">
+                <video src="${escapeHtml(item.url)}" controls preload="metadata"></video>
+            </div>
+            <div class="gallery-info">
+                <span class="gallery-name">${escapeHtml(item.name)}</span>
+                <span class="gallery-meta">
+                    <span>${formatSize(item.size)}</span>
+                    <span>${escapeHtml(item.mode)}</span>
+                </span>
+            </div>
+            <div class="gallery-actions">
+                <button class="btn btn-danger btn-sm" data-gallery-delete="${escapeHtml(item.name)}">Delete</button>
+            </div>
+        </div>
+    `).join('');
+
+    els.galleryGrid.querySelectorAll('[data-gallery-delete]').forEach(btn => {
+        btn.addEventListener('click', () => doCmd('gallery.delete', { name: btn.dataset.galleryDelete }));
+    });
+}
+
+// Event bindings
+els.btnRescan.addEventListener('click', () => doCmd('service.rescan', {}));
+
+els.modeTabs.forEach(tab => {
+    tab.addEventListener('click', () => doCmd('settings.set', { key: 'mode', value: tab.dataset.mode }));
+});
+
+function bindPromptTextarea(textarea, field) {
+    textarea.addEventListener('input', () => {
+        pendingTextareaValues.set(field, textarea.value);
+    });
+    textarea.addEventListener('blur', () => {
+        const val = textarea.value;
+        pendingTextareaValues.delete(field);
+        doCmd('prompt.set', { field, text: val });
+    });
+}
+bindPromptTextarea(els.promptDescription, 'description');
+bindPromptTextarea(els.promptSoundscape, 'soundscape');
+bindPromptTextarea(els.promptMusic, 'music');
+
+els.btnTemplateLoad.addEventListener('click', () => {
+    const id = els.templateSelect.value;
+    if (id) {
+        ['description', 'soundscape', 'music'].forEach(f => pendingTextareaValues.delete(f));
+        doCmd('template.load', { id });
+    }
+});
+
+els.canvasPresets.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const [w, h] = btn.dataset.canvas.split(',').map(Number);
+        doCmd('settings.set', { key: 'canvas', value: [w, h] });
+    });
+});
+
+els.btnCanvasSet.addEventListener('click', () => {
+    const w = parseInt(els.canvasW.value, 10);
+    const h = parseInt(els.canvasH.value, 10);
+    if (w && h) doCmd('settings.set', { key: 'canvas', value: [w, h] });
+});
+
+function bindNumberInput(input, key) {
+    input.addEventListener('change', () => {
+        const val = parseFloat(input.value);
+        if (!isNaN(val)) doCmd('settings.set', { key, value: val });
+    });
+}
+bindNumberInput(els.paramFrames, 'frames');
+bindNumberInput(els.paramSteps, 'steps');
+bindNumberInput(els.paramSeed, 'seed');
+
+els.paramRough.addEventListener('change', () => doCmd('settings.set', { key: 'rough_mode', value: els.paramRough.checked ? 1 : 0 }));
+
+els.paramVram.addEventListener('input', () => {
+    els.vramValue.textContent = `${els.paramVram.value} MB`;
+});
+els.paramVram.addEventListener('change', () => doCmd('settings.set', { key: 'vram_budget_mb', value: parseInt(els.paramVram.value, 10) }));
+
+els.paramRam.addEventListener('input', () => {
+    els.ramValue.textContent = `${els.paramRam.value} MB`;
+});
+els.paramRam.addEventListener('change', () => doCmd('settings.set', { key: 'ram_budget_mb', value: parseInt(els.paramRam.value, 10) }));
+
+els.loraFile.addEventListener('input', () => pendingTextareaValues.set('lora_file', els.loraFile.value));
+els.loraFile.addEventListener('blur', () => {
+    const val = els.loraFile.value;
+    pendingTextareaValues.delete('lora_file');
+    doCmd('settings.set', { key: 'lora', value: { ...(state.settings?.lora || {}), file: val } });
+});
+
+els.loraStrength.addEventListener('change', () => {
+    const val = parseFloat(els.loraStrength.value);
+    if (!isNaN(val)) doCmd('settings.set', { key: 'lora', value: { ...(state.settings?.lora || {}), strength: val } });
+});
+
+els.loraPreset.addEventListener('input', () => pendingTextareaValues.set('lora_preset', els.loraPreset.value));
+els.loraPreset.addEventListener('change', () => {
+    const val = els.loraPreset.value;
+    pendingTextareaValues.delete('lora_preset');
+    doCmd('settings.set', { key: 'lora', value: { ...(state.settings?.lora || {}), preset: val || null } });
+});
+
+els.paramRefineStrength.addEventListener('change', () => {
+    const val = parseFloat(els.paramRefineStrength.value);
+    if (!isNaN(val)) doCmd('settings.set', { key: 'refine_strength', value: val });
+});
+
+els.paramOutName.addEventListener('input', () => pendingTextareaValues.set('out_name', els.paramOutName.value));
+els.paramOutName.addEventListener('blur', () => {
+    const val = els.paramOutName.value;
+    pendingTextareaValues.delete('out_name');
+    doCmd('settings.set', { key: 'out_name', value: val });
+});
+
+els.btnPresetApply.addEventListener('click', () => {
+    const id = els.presetSelect.value;
+    if (id) {
+        ['description', 'soundscape', 'music', 'lora_file', 'lora_preset', 'out_name']
+            .forEach(f => pendingTextareaValues.delete(f));
+        doCmd('preset.apply', { id });
+    }
+});
+
+els.btnGenerate.addEventListener('click', () => doCmd('job.start', {}));
+
+els.btnClearDone.addEventListener('click', () => doCmd('job.clear_done', {}));
+
+// Helpers
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str).replace(/[&<>"']/g, c => {
+        const map = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+        return map[c];
+    });
+}
+
+function formatTime(seconds) {
+    if (!seconds || seconds < 0) return '\u2014';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    if (h) return `${h}h ${m}m ${s}s`;
+    if (m) return `${m}m ${s}s`;
+    return `${s}s`;
+}
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+// Init
+async function init() {
+    await refreshState();
+    startPolling();
+}
+
+document.addEventListener('DOMContentLoaded', init);

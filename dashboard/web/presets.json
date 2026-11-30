@@ -1,0 +1,49 @@
+{
+  "presets": [
+    {
+      "id": "safe-2060",
+      "label_ru": "Безопасный для RTX 2060",
+      "settings": {
+        "canvas": [384, 256],
+        "frames": 56,
+        "steps": 50,
+        "seed": 42,
+        "rough_mode": 0,
+        "vram_budget_mb": 6144,
+        "ram_budget_mb": 2048,
+        "refine_strength": 0.45,
+        "out_name": ""
+      }
+    },
+    {
+      "id": "test-fast",
+      "label_ru": "Быстрый тест",
+      "settings": {
+        "canvas": [384, 256],
+        "frames": 16,
+        "steps": 17,
+        "seed": 42,
+        "rough_mode": 0,
+        "vram_budget_mb": 2048,
+        "ram_budget_mb": 1024,
+        "refine_strength": 0.45,
+        "out_name": ""
+      }
+    },
+    {
+      "id": "quality-1280",
+      "label_ru": "Качество 1280x736",
+      "settings": {
+        "canvas": [1280, 736],
+        "frames": 192,
+        "steps": 50,
+        "seed": 42,
+        "rough_mode": 0,
+        "vram_budget_mb": 10240,
+        "ram_budget_mb": 2048,
+        "refine_strength": 0.45,
+        "out_name": ""
+      }
+    }
+  ]
+}
