@@ -134,10 +134,18 @@
                 <label for="param-seed">Seed</label>
                 <input type="number" id="param-seed" min="0" max="2147483647" step="1">
             </div>
-            <label class="checkbox-label">
+            <label class="checkbox-label" title="Пропуск пересчёта K/V в attention: быстрее, но движение и звук могут отклониться">
                 <input type="checkbox" id="param-rough">
                 <span>Rough Mode</span>
+                <button type="button" id="btn-rough-help" class="help-btn" aria-label="Справка о режиме">?</button>
             </label>
+            <div id="rough-help" class="field-hint" hidden>
+                <p><b>Что делает:</b> пропускает пересчёт K/V в attention на каждом шаге диффузии.</p>
+                <p><b>Что даёт:</b> генерация примерно на 10% быстрее.</p>
+                <p><b>Цена:</b> движение и звук могут отклониться от промпта.</p>
+                <p><b>Совет:</b> включай для драфтов, выключай для финального рендера.</p>
+                <p class="hint-note">У генератора есть режимы 2–3 (сильнее экономия). Панель использует 0–1.</p>
+            </div>
         </div>
 
         <h3>Бюджеты</h3>

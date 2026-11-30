@@ -40,6 +40,7 @@ const els = {
     paramSteps: document.getElementById('param-steps'),
     paramSeed: document.getElementById('param-seed'),
     paramRough: document.getElementById('param-rough'),
+    btnRoughHelp: document.getElementById('btn-rough-help'),
     paramVram: document.getElementById('param-vram'),
     vramValue: document.getElementById('vram-value'),
     vramMaxLabel: document.getElementById('vram-max-label'),
@@ -533,6 +534,11 @@ bindNumberInput(els.paramSteps, 'steps');
 bindNumberInput(els.paramSeed, 'seed');
 
 els.paramRough.addEventListener('change', () => doCmd('settings.set', { key: 'rough_mode', value: els.paramRough.checked ? 1 : 0 }));
+
+els.btnRoughHelp.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('rough-help').hidden = !document.getElementById('rough-help').hidden;
+});
 
 els.paramVram.addEventListener('input', () => {
     els.vramValue.textContent = `${els.paramVram.value} MB`;
