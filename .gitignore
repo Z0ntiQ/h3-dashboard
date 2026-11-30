@@ -9,3 +9,4 @@ mockroot/
 tmp/
 *.log
 .DS_Store
+build/*.exe
