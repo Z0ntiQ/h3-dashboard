@@ -306,6 +306,13 @@ output { font-size: 11.5px; color: var(--fg-secondary); font-variant-numeric: ta
     display: flex; align-items: center; justify-content: space-between;
     margin-bottom: 12px; font-size: 14px; font-weight: 600; color: var(--fg-primary);
 }
+.modal-x {
+    width: 26px; height: 26px; flex: none;
+    border: none; border-radius: 6px; background: transparent;
+    color: var(--fg-muted); font-size: 15px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.modal-x:hover { background: var(--surface); color: var(--fg-primary); }
 
 .toast {
     position: fixed; bottom: 20px; left: 50%; z-index: 100;
