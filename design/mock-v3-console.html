@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>H3 — вариант v3 «Консоль»</title>
+<style>
+/* v3: Raycast/Linear-плотность. Моноширинные метки, один акцент,
+   настройки — выдвижная панель по бургеру, всё в один экран без прокрутки */
+:root{
+  --bg:#0f0f23; --panel:#16213e; --card:#1e1e3a; --input:#141428;
+  --fg:#eaeaea; --fg2:#a0a0b0; --fg3:#6a6a8a;
+  --acc:#4a9eff; --ok:#00ce9c; --warn:#ffa502; --err:#ff4757;
+  --line:rgba(255,255,255,.07); --surf:rgba(255,255,255,.04);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ctl:32px; --r:6px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:500 13px/1.4 var(--mono);background:var(--bg);color:var(--fg);height:100vh;overflow:hidden}
+button{font:inherit;cursor:pointer;color:inherit}
+input,textarea,select{font:inherit;color:var(--fg)}
+svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;fill:none}
+
+.bar{display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;
+  border-bottom:1px solid var(--line);background:var(--panel)}
+.cmd{display:flex;align-items:center;gap:8px;flex:1;max-width:420px;height:28px;padding:0 10px;
+  border:1px solid var(--line);border-radius:var(--r);color:var(--fg3);font-size:12px}
+.bar .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ok);
+  border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.burger{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;font-size:12px;
+  border:1px solid var(--line);border-radius:var(--r);background:var(--surf)}
+.burger:hover{background:rgba(255,255,255,.08)}
+
+.grid{display:grid;grid-template-columns:1fr 340px;height:calc(100vh - 44px)}
+.work{padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.q{display:flex;gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;flex:1}
+.seg button{height:var(--ctl);padding:0 12px;border:none;background:none;font-size:12px;color:var(--fg2)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button:hover{background:var(--surf);color:var(--fg)}
+.seg button.on{background:var(--acc);color:#fff}
+textarea{width:100%;background:var(--input);border:1px solid var(--line);border-radius:var(--r);
+  padding:10px;resize:none}
+textarea:focus,input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 2px rgba(74,158,255,.25)}
+.lab{font-size:10px;color:var(--fg3);letter-spacing:.08em;text-transform:uppercase}
+.run{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);
+  border-radius:var(--r);background:var(--card)}
+.run .sum{font-size:11.5px;color:var(--fg2)}
+.run .sum b{color:var(--fg)}
+.run .cta{margin-left:auto;height:32px;padding:0 20px;border:none;border-radius:var(--r);
+  background:var(--acc);color:#fff;font-weight:600}
+.run .cta:hover{background:#6cb2ff}
+.jobs{border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.jtabs{display:flex;border-bottom:1px solid var(--line)}
+.jtabs button{height:32px;padding:0 14px;border:none;background:none;font-size:12px;color:var(--fg3);
+  border-bottom:2px solid transparent}
+.jtabs button.on{color:var(--fg);border-bottom-color:var(--acc)}
+.job{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px}
+.job:last-child{border-bottom:none}
+.st{font-size:10px;padding:1px 8px;border-radius:999px}
+.st.done{color:var(--ok);background:rgba(0,206,156,.12)}
+.st.run{color:var(--acc);background:rgba(74,158,255,.12)}
+.st.fail{color:var(--err);background:rgba(255,71,87,.12)}
+.job small{color:var(--fg3)}
+.job .a{margin-left:auto;color:var(--acc);border:none;background:none;font-size:11.5px}
+
+/* выдвижная панель настроек */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .15s}
+.side{position:fixed;top:44px;right:0;bottom:0;width:340px;background:var(--panel);
+  border-left:1px solid var(--line);transform:translateX(100%);transition:transform .18s ease-out;
+  overflow-y:auto;padding:14px;z-index:10}
+body.cfg .side{transform:none}
+body.cfg .scrim{opacity:1;pointer-events:auto}
+.side h4{font-size:10px;color:var(--fg3);letter-spacing:.08em;text-transform:uppercase;margin:14px 0 6px}
+.side h4:first-child{margin-top:0}
+.side .x{position:absolute;top:10px;right:10px;border:none;background:none;color:var(--fg3)}
+.gp{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);
+  border-radius:var(--r);background:var(--surf);margin-bottom:5px;font-size:12px}
+.gp.sel{border-color:var(--acc);background:rgba(74,158,255,.08)}
+.gp .t{margin-left:auto;font-size:10.5px;color:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{height:26px;padding:0 10px;font-size:11.5px;border:1px solid var(--line);border-radius:999px;
+  background:none;color:var(--fg2)}
+.chip:hover{background:var(--surf);color:var(--fg)}
+.chip.on{border-color:var(--acc);color:var(--acc)}
+.row{display:flex;gap:6px}
+.f{flex:1}.f label{display:block;font-size:10px;color:var(--fg3);margin-bottom:3px}
+.f input{width:100%;height:var(--ctl);padding:0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--input);font-size:12px}
+/* инспектор справа в рабочей зоне: лента GPU/задач без панели */
+.mini{border:1px solid var(--line);border-radius:var(--r);background:var(--card);padding:10px 12px;font-size:11.5px}
+.mini .r{display:flex;justify-content:space-between;padding:3px 0;color:var(--fg2)}
+.mini .r b{color:var(--fg);font-weight:600}
+.mini .r .g{color:var(--ok)}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="cmd"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Поиск по галерее…</span>
+  <span class="sp"></span>
+  <span class="pill"><i></i>2060 · 41°C</span>
+  <button class="burger" onclick="document.body.classList.add('cfg')">
+    <svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12"/></svg>Настройки
+  </button>
+</header>
+
+<div class="grid">
+  <section class="work">
+    <div class="q">
+      <div class="seg">
+        <button class="on">t2va</button><button>fl2va</button><button>ref2va</button><button>refine</button>
+      </div>
+    </div>
+    <div><span class="lab">Описание сцены</span>
+      <textarea rows="3" placeholder="Кот печатает на машинке под дождём, крупный план"></textarea></div>
+    <div class="row">
+      <div class="f"><span class="lab">Звуки</span><textarea rows="2" placeholder="стук клавиш, гром"></textarea></div>
+      <div class="f"><span class="lab">Музыка</span><textarea rows="2" placeholder="джаз, медленно"></textarea></div>
+    </div>
+    <div class="run">
+      <span class="sum"><b>2060</b> · 768×512 · 22 к · seed −1 · safe-2060</span>
+      <button class="cta">Запустить ⌘⏎</button>
+    </div>
+    <div class="jobs">
+      <div class="jtabs"><button class="on">Очередь</button><button>Галерея</button></div>
+      <div class="job"><span class="st run">18/22</span>Кот на машинке<small>· 03:10</small><button class="a">Отменить</button></div>
+      <div class="job"><span class="st done">OK</span>Дождь в городе<small>· 03:41</small><button class="a">Открыть</button></div>
+      <div class="job"><span class="st fail">ERR</span>Космос<small>· нет памяти → 384×256</small><button class="a">Повторить</button></div>
+    </div>
+  </section>
+
+  <aside class="mini" style="margin:16px 16px 0 0;align-self:start">
+    <div class="r"><span>RTX 2060</span><b class="g">41°C · idle</b></div>
+    <div class="r"><span>Tesla V100</span><b class="g">38°C · idle</b></div>
+    <div class="r"><span>Очередь</span><b>1 активна</b></div>
+    <div class="r"><span>Готово сегодня</span><b>7</b></div>
+  </aside>
+</div>
+
+<div class="scrim" onclick="document.body.classList.remove('cfg')"></div>
+<aside class="side">
+  <button class="x" onclick="document.body.classList.remove('cfg')">✕</button>
+  <h4>Видеокарта</h4>
+  <div class="gp sel">RTX 2060 · 6 ГБ<span class="t">41°C</span></div>
+  <div class="gp">Tesla V100 · 32 ГБ<span class="t">38°C</span></div>
+  <h4>Пресет</h4>
+  <div class="chips"><button class="chip on">safe-2060</button><button class="chip">draft</button><button class="chip">quality</button></div>
+  <h4>Canvas</h4>
+  <div class="chips"><button class="chip">384×256</button><button class="chip on">768×512</button><button class="chip">1280×736</button></div>
+  <div class="row" style="margin-top:6px">
+    <div class="f"><label>Ширина</label><input value="768"></div>
+    <div class="f"><label>Высота</label><input value="512"></div>
+  </div>
+  <h4>Кадры и seed</h4>
+  <div class="row">
+    <div class="f"><label>Кадры</label><input value="22"></div>
+    <div class="f"><label>Seed</label><input value="-1"></div>
+  </div>
+  <h4>Шаблоны</h4>
+  <div class="chips"><button class="chip">Дождь</button><button class="chip">Космос</button><button class="chip">Закат</button></div>
+</aside>
+
+<script>
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+document.querySelectorAll('.chips').forEach(g=>g.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+  g.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));b.classList.add('on')}));
+document.querySelectorAll('.gp').forEach(g=>g.onclick=()=>{
+  document.querySelectorAll('.gp').forEach(x=>x.classList.remove('sel'));g.classList.add('sel')});
+document.querySelectorAll('.jtabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.jtabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+</script>
+</body>
+</html>

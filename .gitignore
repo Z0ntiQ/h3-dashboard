@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.ruff_cache/
+logs/
+out/
+jobs/
+uploads/
+mockroot/
+tmp/
+*.log
+.DS_Store
