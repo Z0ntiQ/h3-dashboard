@@ -398,7 +398,7 @@ def get_gpus() -> list[dict[str, Any]]:
                 "total_mb": total_mb,
                 "used_mb": used_mb,
                 "free_mb": total_mb - used_mb,
-                "temp_c": int(temp),
+                "temp_c": int(float(temp)),
                 "busy_procs": [],
             }
 
